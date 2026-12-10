@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/auth-context";
+import NotificationBell from "@/components/NotificationBell";
 
 export default function Navbar() {
   const router = useRouter();
@@ -73,7 +74,7 @@ export default function Navbar() {
                   <span>
                     Hi, {user.first_name}
                   </span>
-
+                  <NotificationBell />
                   <button
                     onClick={handleLogout}
                     className="rounded-lg border border-red-500 px-4 py-2 text-red-500 hover:bg-red-50"

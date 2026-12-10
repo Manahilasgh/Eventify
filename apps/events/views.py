@@ -16,6 +16,8 @@ from .serializers import EventSerializer, TicketTypeSerializer, CategorySerializ
 from apps.accounts.permissions import IsApprovedOrganizer
 from apps.accounts.models import OrganizerProfile
 
+from apps.notifications.services import broadcast_ticket_update
+
 
 class EventListCreateAPIView(generics.ListCreateAPIView):
     serializer_class = EventSerializer
@@ -270,6 +272,7 @@ class TicketTypeListCreateAPIView(generics.ListCreateAPIView):
         if event.organizer_id != self.request.user.id:
             raise Http404
         serializer.save(event=event)
+        broadcast_ticket_update(serializer.instance.event_id)
 
 
 class TicketTypeDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
@@ -307,6 +310,7 @@ class TicketTypeDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
 
         serializer.instance = ticket
         serializer.save()
+        broadcast_ticket_update(serializer.instance.event_id)
 
     def get_queryset(self):
         event_id = self.kwargs["event_id"]
@@ -325,12 +329,16 @@ class TicketTypeDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
         return obj
 
     def perform_destroy(self, instance):
+        event_id = instance.event_id
+
         try:
             instance.delete()
         except ProtectedError:
             raise ValidationError({
                 "detail": "Cannot delete a ticket type with existing booking records."
             })
+
+        broadcast_ticket_update(event_id)
 
 class CategoryListAPIView(generics.ListAPIView):
     queryset = Category.objects.all().order_by("name")
