@@ -2,6 +2,9 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.db import transaction
 
+from apps.notifications.models import Notification
+from apps.notifications.services import create_notification
+
 from .models import OrganizerProfile, User
 
 
@@ -69,27 +72,52 @@ class OrganizerProfileAdmin(admin.ModelAdmin):
     ordering = ("-created_at",)
 
     def save_model(self, request, obj, form, change):
-        """Keep User.role in sync with OrganizerProfile.approval_status."""
         with transaction.atomic():
             old_status = None
+
             if change:
-                original = OrganizerProfile.objects.only(
+                original = OrganizerProfile.objects.select_for_update().only(
                     "approval_status", "user_id"
                 ).get(pk=obj.pk)
+
                 old_status = original.approval_status
 
             new_status = obj.approval_status
             user = obj.user
 
-            if not change and new_status == self.model.ApprovalStatus.APPROVED:
+            if new_status == self.model.ApprovalStatus.APPROVED:
                 user.role = user.Role.ORGANIZER
-            elif change and old_status != new_status:
-                if new_status == self.model.ApprovalStatus.APPROVED:
-                    user.role = user.Role.ORGANIZER
-                elif old_status == self.model.ApprovalStatus.APPROVED:
-                    # Approval revoked or rejected: demote back to customer.
-                    user.role = user.Role.CUSTOMER
+            elif old_status == self.model.ApprovalStatus.APPROVED:
+                user.role = user.Role.CUSTOMER
+
             if change or new_status == self.model.ApprovalStatus.APPROVED:
-                user.save()
+                user.save(update_fields=["role"])
 
             super().save_model(request, obj, form, change)
+
+            # Send notification only when status changes
+            if old_status != new_status:
+
+                if new_status == self.model.ApprovalStatus.APPROVED:
+                    create_notification(
+                        recipient=user,
+                        title="Application Approved",
+                        message="Your organizer application has been approved. You can now create events.",
+                        notification_type=Notification.Type.ORGANIZER,
+                    )
+
+                elif new_status == self.model.ApprovalStatus.REJECTED:
+                    create_notification(
+                        recipient=user,
+                        title="Application Rejected",
+                        message="Your organizer application has been rejected.",
+                        notification_type=Notification.Type.ORGANIZER,
+                    )
+
+                elif old_status == self.model.ApprovalStatus.APPROVED:
+                    create_notification(
+                        recipient=user,
+                        title="Organizer Approval Revoked",
+                        message="Your organizer privileges have been revoked.",
+                        notification_type=Notification.Type.ORGANIZER,
+                    )

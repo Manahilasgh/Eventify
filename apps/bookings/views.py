@@ -2,6 +2,10 @@ from django.db import models, transaction
 from django.utils import timezone
 from rest_framework import generics, permissions, status, serializers
 from rest_framework.response import Response
+from apps.notifications.services import broadcast_ticket_update
+
+from apps.notifications.models import Notification
+from apps.notifications.services import create_notification
 
 from apps.events.models import TicketType
 
@@ -37,6 +41,16 @@ class BookingCreateAPIView(generics.CreateAPIView):
                 raise serializers.ValidationError(f"Not enough tickets. {remaining} remaining.")
             total = tt.price * quantity
             serializer.save(user=user, ticket_type=tt, quantity=quantity, total_price=total, status=Booking.Status.CONFIRMED)
+            create_notification(
+                recipient=event.organizer,
+                title="New Ticket Booking",
+                message=(
+                    f"{user.email} booked {quantity} ticket(s) "
+                    f"for {event.title}."
+                ),
+                notification_type=Notification.Type.BOOKING,
+            )
+            broadcast_ticket_update(event.id)
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -109,6 +123,16 @@ class BookingCancelAPIView(generics.UpdateAPIView):
             # Update booking status
             booking_lock.status = Booking.Status.CANCELLED
             booking_lock.save()
+            create_notification(
+                recipient=event.organizer,
+                title="Booking Cancelled",
+                message=(
+                    f"{user.email} cancelled their booking of "
+                    f"{booking_lock.quantity} ticket(s) for {event.title}."
+                ),
+                notification_type=Notification.Type.BOOKING,
+            )
+            broadcast_ticket_update(event.id)
 
             # Availability is automatically restored because our availability
             # calculation excludes cancelled bookings (SUM of confirmed quantities only)

@@ -6,6 +6,9 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import axios from "axios";
 
+import { useEventSocket } from "@/hooks/useEventSocket";
+import { useCallback } from "react";
+
 import { getEventById } from "@/lib/events";
 import { formatDate, formatTime } from "@/lib/utils";
 import type { Event } from "@/types/event";
@@ -77,17 +80,15 @@ export default function EventDetailsPage() {
   const eventStarted =
     new Date(event.start_datetime).getTime() <= Date.now();
 
- const refreshEvent = async () => {
-      const data = await getEventById(eventId);
-      setEvent(data);
-        };
-
-      if (!Number.isSafeInteger(eventId) || eventId <= 0) {
-        setError("Invalid event ID.");
-        setLoading(false);
-        return;
-      }
-
+const refreshEvent = useCallback(async () => {
+  try {
+    const data = await getEventById(eventId);
+    setEvent(data);
+  } catch (error) {
+    console.error("Failed to refresh event", error);
+  }
+  }, [eventId]);
+useEventSocket(eventId, refreshEvent);
   return (
     <main className="min-h-[80vh] bg-gray-50">
 
