@@ -11,6 +11,7 @@ django-cors-headers = "*"
 channels = "*"
 daphne = "*"
 channels-redis = "*"
+celery = {extras = ["redis"], version = "*"}
 
 [dev-packages]
 
